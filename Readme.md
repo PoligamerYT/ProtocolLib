@@ -159,3 +159,11 @@ and new features.
 How is this possible? It all comes down to reflection in the end. Essentially, no name is hard coded -
 every field, method and class is deduced by looking at field types, package names or parameter
 types. It's remarkably consistent across different versions.
+
+### Arclight Forge 1.20.1
+
+The entity type converter preserves the registry namespace when converting
+between Minecraft and Bukkit entity types. Forge types such as
+`create:potato_projectile` round-trip through ProtocolLib using their full IDs.
+The fork targets Arclight 1.20.1 with Java 17. Install the build as a server
+plugin in `plugins/`.

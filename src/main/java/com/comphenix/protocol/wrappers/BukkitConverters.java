@@ -70,6 +70,8 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.WorldType;
@@ -885,7 +887,13 @@ public class BukkitConverters {
                                                        .build()));
                 }
 
-                Optional<?> opt = (Optional<?>) entityTypeFromName.invoke(null, specific.getName());
+                if (specific == EntityType.UNKNOWN) {
+                    return null;
+                }
+
+                String id = MinecraftVersion.AQUATIC_UPDATE.atOrAbove()
+                        ? specific.getKey().toString() : specific.getName();
+                Optional<?> opt = (Optional<?>) entityTypeFromName.invoke(null, id);
                 return opt.orElse(null);
             }
 
@@ -904,7 +912,17 @@ public class BukkitConverters {
                 }
 
                 MinecraftKey key = MinecraftKey.fromHandle(getEntityTypeName.invoke(null, generic));
-                return EntityType.fromName(key.getKey());
+                if (MinecraftVersion.TRAILS_AND_TAILS.atOrAbove()) {
+                    NamespacedKey id = NamespacedKey.fromString(key.getFullKey());
+                    EntityType registered = id == null ? null : Registry.ENTITY_TYPE.get(id);
+                    if (registered != null) {
+                        return registered;
+                    }
+                }
+
+                // On older Bukkit versions, only vanilla types have legacy names.
+                return "minecraft".equals(key.getPrefix())
+                        ? EntityType.fromName(key.getKey()) : EntityType.fromName(key.getFullKey());
             }
 
             @Override

@@ -324,7 +324,7 @@ public class WrappedServerPing implements ClonableWrapper {
      * @return The current object.
      */
     public WrappedServerPing deepClone() {
-        WrappedServerPing copy = new WrappedServerPing();
+        WrappedServerPing copy = impl instanceof ServerPingRecord ? fromHandle(getHandle()) : new WrappedServerPing();
         WrappedChatComponent motd = getMotD();
 
         copy.setPlayers(getPlayers());

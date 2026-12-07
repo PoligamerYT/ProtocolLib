@@ -16,7 +16,7 @@ import com.comphenix.protocol.wrappers.codecs.WrappedDynamicOps;
 import com.google.common.collect.ImmutableList;
 import org.bukkit.Bukkit;
 
-import java.nio.charset.StandardCharsets;
+import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 public final class ServerPingRecord implements ServerPingImpl {
@@ -33,11 +33,12 @@ public final class ServerPingRecord implements ServerPingImpl {
     private static WrappedChatComponent DEFAULT_DESCRIPTION;
 
     private static ConstructorAccessor PING_CTOR;
+    private static MethodAccessor FORGE_DATA_ACCESSOR;
     private static WrappedCodec CODEC;
 
     private static EquivalentConverter<List<WrappedGameProfile>> PROFILE_LIST_CONVERTER;
 
-    private static boolean initialized = false;
+    private static volatile boolean initialized = false;
     private static final Object lock = new Object();
 
     private static void initialize() {
@@ -56,7 +57,12 @@ public final class ServerPingRecord implements ServerPingImpl {
                 PLAYER_SAMPLE_CLASS = MinecraftReflection.getServerPingPlayerSampleClass();
                 SERVER_DATA_CLASS = MinecraftReflection.getServerPingServerDataClass();
 
-                PING_CTOR = Accessors.getConstructorAccessor(SERVER_PING.getConstructors()[0]);
+                RecordComponent[] components = SERVER_PING.getRecordComponents();
+                Class<?>[] parameterTypes = Arrays.stream(components).map(RecordComponent::getType).toArray(Class<?>[]::new);
+                PING_CTOR = Accessors.getConstructorAccessor(SERVER_PING.getDeclaredConstructor(parameterTypes));
+                if (components.length == 6 && components[5].getType() == Optional.class) {
+                    FORGE_DATA_ACCESSOR = Accessors.getMethodAccessor(components[5].getAccessor());
+                }
 
                 DATA_WRAPPER = AutoWrapper.wrap(ServerData.class, SERVER_DATA_CLASS);
                 SAMPLE_WRAPPER = AutoWrapper.wrap(PlayerSample.class, PLAYER_SAMPLE_CLASS);
@@ -72,10 +78,9 @@ public final class ServerPingRecord implements ServerPingImpl {
                 DATA_SERIALIZER_GSON = Accessors.getFieldAccessor(MinecraftReflection.getPacketDataSerializerClass(), GSON_CLASS, true);
                 JSON_ELEMENT_CLASS = MinecraftReflection.getLibraryClass("com.google.gson.JsonElement");
                 CODEC = WrappedCodec.fromHandle(Accessors.getFieldAccessor(SERVER_PING, MinecraftReflection.getCodecClass(), false).get(null));
+                initialized = true;
             } catch (Exception ex) {
                 throw new RuntimeException("Failed to initialize Server Ping", ex);
-            } finally {
-                initialized = true;
             }
         }
     }
@@ -134,6 +139,7 @@ public final class ServerPingRecord implements ServerPingImpl {
     private PlayerSample playerSample;
     private ServerData serverData;
     private Favicon favicon;
+    private final Optional<?> forgeData;
     private boolean enforceSafeChat;
     private boolean playersVisible = true;
 
@@ -186,6 +192,7 @@ public final class ServerPingRecord implements ServerPingImpl {
         this.favicon = faviconHandle.isPresent() ? FAVICON_WRAPPER.wrap(faviconHandle.get()) : defaultFavicon();
 
         this.enforceSafeChat = structure.getBooleans().readSafely(0);
+        this.forgeData = FORGE_DATA_ACCESSOR == null ? Optional.empty() : (Optional<?>) FORGE_DATA_ACCESSOR.invoke(handle);
     }
 
     public ServerPingRecord() {
@@ -195,6 +202,7 @@ public final class ServerPingRecord implements ServerPingImpl {
         this.playerSample = defaultSample();
         this.serverData = defaultData();
         this.favicon = defaultFavicon();
+        this.forgeData = Optional.empty();
     }
 
     @Override
@@ -327,6 +335,9 @@ public final class ServerPingRecord implements ServerPingImpl {
         Optional<Object> versionHandle = Optional.ofNullable(serverData != null ? DATA_WRAPPER.unwrap(serverData) : null);
         Optional<Object> favHandle = Optional.ofNullable(favicon != null ? FAVICON_WRAPPER.unwrap(favicon) : null);
 
+        if (FORGE_DATA_ACCESSOR != null) {
+            return PING_CTOR.invoke(descHandle, playersHandle, versionHandle, favHandle, enforceSafeChat, forgeData);
+        }
         return PING_CTOR.invoke(descHandle, playersHandle, versionHandle, favHandle, enforceSafeChat);
     }
 
